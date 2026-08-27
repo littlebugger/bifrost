@@ -1,6 +1,9 @@
 # binaries
 /bin/
 
+# goreleaser output
+/dist/
+
 # scratch
 /tmp/
 
@@ -11,3 +14,6 @@ coverage.html
 # fuzz corpus: crashers stay tracked, only pending entries are ignored
 testdata/fuzz/**/pending
 
+
+# macOS Finder artifacts
+.DS_Store
