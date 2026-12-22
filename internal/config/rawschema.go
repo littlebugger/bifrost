@@ -162,8 +162,8 @@ type rawServer struct {
 }
 
 // rawServerDNS mirrors rawServer: a server_dns template expands at
-// runtime into per-IP members (see docs/internal/specs/2026-11-09-dns-
-// discovery-design.md), so it carries the same resolution-eligible fields
+// runtime into per-IP members, so it carries the same
+// resolution-eligible fields
 // (weight/backup/max_transactions/check) plus its own resolve_interval.
 type rawServerDNS struct {
 	Name  string    `hcl:",label"`

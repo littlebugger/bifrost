@@ -1,9 +1,8 @@
 # Performance & Load Testing
 
 How Bifrost's load gates work, what they currently measure, and the
-knobs an operator has for tuning a deployment. Produced by epic-11;
-see `docs/epic-11-load-bench.md` for the implementation plan and
-`PROJECT.md` for the R3 throughput story this exists to prove.
+knobs an operator has for tuning a deployment. See `PROJECT.md` for
+the R3 throughput story this exists to prove.
 
 ## Methodology
 
@@ -56,10 +55,9 @@ which is the only way to get real numbers.
 
 ## Current numbers
 
-Measured during epic-11's implementation (a loaded personal dev
-machine, not yet a real nightly CI run — this table is the "filled by
-first nightly" placeholder the plan calls for; a real scheduled run
-supersedes these).
+Measured during development (a loaded personal dev machine, not yet
+a real nightly CI run — this table is a placeholder; a real scheduled
+run supersedes these).
 
 **`make load-smoke`**, default gate scale (C=50, M=200, rate=500/conn,
 size=4096B), one representative passing attempt:
@@ -108,9 +106,9 @@ first attempt considerably more often than it did here.
 - `TestSoakLongConnection` — one connection, 5,000 messages, 2
   backends, 1:1 weight: split **2500/2500** exactly, zero errors.
 
-## The epic-05 reader-size question
+## The reader-size question
 
-Epic-05 left open whether `internal/proxy/session.go`'s client-side
+Still an open question: whether `internal/proxy/session.go`'s client-side
 `bufio.Reader` — sized at `maxCommandLine` (4 KiB), which also bounds
 how much of a DATA body gets copied to the backend per read/write pair
 during the streaming pipe (`internal/proxy/data.go`'s `streamBody`) —

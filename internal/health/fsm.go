@@ -1,8 +1,7 @@
 // Package health implements Bifrost's active health checking:
 // HAProxy-semantics rise/fall state machine, the probe ladder (L0-L3),
 // a jittered per-server scheduler, passive transport signals with
-// active-only recovery, and admin states/overrides. See PROJECT.md's R2
-// and docs/epic-06-health.md.
+// active-only recovery, and admin states/overrides. See PROJECT.md's R2.
 package health
 
 import (

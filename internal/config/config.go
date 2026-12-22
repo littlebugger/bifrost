@@ -323,8 +323,7 @@ type Server struct {
 }
 
 // ServerDNS is a server template: one DNS name that expands at runtime
-// into per-IP members (see docs/internal/specs/2026-11-09-dns-discovery-
-// design.md). Its field set otherwise mirrors Server — Weight, Backup,
+// into per-IP members. Its field set otherwise mirrors Server — Weight, Backup,
 // MaxTransactions, and Check are inherited by every member a template
 // expands into, and Check rides the exact same defaults cascade and pool-
 // auth copy as a static server's (see defaults.go, load.go).

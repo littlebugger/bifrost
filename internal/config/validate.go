@@ -448,8 +448,7 @@ func (c *Config) validatePools() hcl.Diagnostics {
 		}
 
 		// server_dns templates share the server name namespace (members
-		// derived from a template will live there too, see
-		// docs/internal/specs/2026-11-09-dns-discovery-design.md) and
+		// derived from a template will live there too) and
 		// carry the same per-field validation as a static server.
 		for _, t := range p.DNSTemplates {
 			if seenServer[t.Name] {

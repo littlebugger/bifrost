@@ -27,8 +27,7 @@ import (
 	"github.com/littlebugger/bifrost/internal/smtpdrv"
 )
 
-// Task 6: the end-to-end proof for server_dns pool members (design doc
-// docs/internal/specs/2026-11-09-dns-discovery-design.md). Tasks 1-5
+// Task 6: the end-to-end proof for server_dns pool members. Tasks 1-5
 // land the pieces (decode, ExpandDNS, discover.Runner, serve/reload
 // wiring, metrics+admin fields) as unit tests; this file is the only
 // place a discover.Runner, a real holder, a real health.Checker/admin

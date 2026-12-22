@@ -1,6 +1,6 @@
 // Package discover is the DNS-discovery concurrency core: one resolver
-// goroutine per server_dns template, fail-static on error/empty answers
-// (docs/internal/specs/2026-11-09-dns-discovery-design.md), swapping
+// goroutine per server_dns template, fail-static on
+// error/empty answers, swapping
 // a derived config.Config into the shared config.Holder only on an
 // actual membership delta.
 package discover

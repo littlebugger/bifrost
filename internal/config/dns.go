@@ -36,8 +36,7 @@ const MaxTemplateMembers = 256
 // survivor across a swap — degrades gracefully to its own documented
 // fallback (one silent re-dial) when the pointer doesn't match; that's a
 // deliberately cheaper trade than carrying a backing-array-reuse
-// invariant for it (see docs/internal/specs/2026-11-09-dns-discovery-
-// design.md, amended).
+// invariant for it.
 //
 // Callers must not derive two snapshots concurrently (e.g. two templates'
 // resolver goroutines racing to expand the same base at once): nothing

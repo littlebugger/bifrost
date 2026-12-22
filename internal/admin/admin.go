@@ -1,9 +1,8 @@
 // Package admin implements Bifrost's runtime admin API: the
 // HAProxy-stats-socket analog over HTTP/unix (show state/stats, drain,
-// force health, weight, reload, healthz) — PROJECT.md's D15 and
-// docs/epic-09-observability.md.
+// force health, weight, reload, healthz) — PROJECT.md's D15.
 //
-// Security model (normative, see PROJECT.md D15 and the epic): this
+// Security model (normative, see PROJECT.md D15): this
 // API is unauthenticated by design and therefore loopback/unix-socket
 // only. internal/config's Validate already rejects a non-loopback TCP
 // bind without an explicit allow_remote = true, so admin.Server itself

@@ -1,8 +1,6 @@
 // Command loadgen drives concurrent long-lived SMTP connections against
 // a real server (a standalone cmd/fakesmtp, or the bifrost proxy itself)
-// and reports throughput/latency as JSON. See
-// docs/epic-11-load-bench.md's Produces block for the flag and
-// output contract.
+// and reports throughput/latency as JSON.
 package main
 
 import (
@@ -27,8 +25,7 @@ type Config struct {
 	Pipeline bool    // -pipeline: send MAIL/RCPT/DATA as one pipelined batch per message
 }
 
-// Result is the run's JSON report (docs/epic-11-load-bench.md's
-// Produces block: exactly these six fields).
+// Result is the run's JSON report: exactly these six fields.
 type Result struct {
 	Sent   int     `json:"sent"`
 	Errors int     `json:"errors"`

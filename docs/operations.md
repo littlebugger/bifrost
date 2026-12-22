@@ -3,8 +3,7 @@
 This document describes shipped behavior only. Every claim below is
 proven by a named test; the test name is given so a change that breaks
 the behavior also breaks the citation. See `/PROJECT.md` for the
-overall design and `docs/epic-09-observability.md` for the plan
-this guide implements.
+overall design.
 
 Everything here describes a running `bifrost` binary. The process itself
 — config loading, every configured listener plus the admin plane, the
