@@ -197,6 +197,16 @@ func resolveBackendCAs(cfg *Config) hcl.Diagnostics {
 	// CheckParams is all internal/health ever sees of a pool.
 	for i := range cfg.Pools {
 		pool := &cfg.Pools[i]
+		// Xclient rides the same copy (pool knob -> every CheckParams)
+		// but is independent of the auth block, so it is copied before
+		// the nil-auth skip.
+		pool.Check.Xclient = pool.Xclient
+		for j := range pool.Servers {
+			pool.Servers[j].Check.Xclient = pool.Xclient
+		}
+		for j := range pool.DNSTemplates {
+			pool.DNSTemplates[j].Check.Xclient = pool.Xclient
+		}
 		if pool.Auth == nil {
 			continue
 		}
@@ -280,6 +290,9 @@ func (r *rawFile) convert(fileRange hcl.Range) (*Config, hcl.Diagnostics) {
 	}
 
 	cfg.Routing = r.Routing.convert()
+
+	cfg.LogLevel = strings.ToLower(strings.TrimSpace(r.LogLevel))
+	cfg.logLevelRange = r.LogLevelRange
 
 	if r.Admin != nil {
 		cfg.Admin = &Admin{Bind: r.Admin.Bind, AllowRemote: r.Admin.AllowRemote, rng: r.Admin.Range}
@@ -477,6 +490,9 @@ func (r *rawPool) convert() (Pool, hcl.Diagnostics) {
 		EhloName:             r.EhloName,
 		MaxTransactions:      intOr(r.MaxTransactions, 0),
 		ReuseEnvelopes:       intOr(r.ReuseEnvelopes, 0),
+		Xclient:              r.Xclient,
+		XclientAddrMetric:    r.XclientAddrMetric,
+		xclientAddrMetricRng: r.XclientAddrMetricRange,
 		rng:                  r.Range,
 		caRange:              r.BackendTLSCARange,
 	}

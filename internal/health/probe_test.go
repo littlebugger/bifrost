@@ -487,3 +487,45 @@ func contains(haystack []string, needle string) bool {
 func containsSubstring(s, substring string) bool {
 	return strings.Contains(s, substring)
 }
+
+// TestProbeXclientMissingIncompatible: xclient configured on the pool
+// but the backend does not advertise XCLIENT — the probe flips to the
+// incompatible verdict (ok=true), the same configured-equals-required
+// policy AUTH PLAIN with credentials follows.
+func TestProbeXclientMissingIncompatible(t *testing.T) {
+	srv := fakesmtp.Start(t, fakesmtp.Script{Caps: compliantCaps()})
+
+	params := probeParams("ehlo")
+	params.Xclient = true
+	res := runProbe(context.Background(), testSrv(srv.Addr()), params, compliantCaps())
+	if !res.ok || !res.incompatible {
+		t.Fatalf("ok=%v incompatible=%v (reason=%q), want ok=true incompatible=true",
+			res.ok, res.incompatible, res.reason)
+	}
+	if !containsSubstring(res.reason, "XCLIENT") {
+		t.Errorf("reason = %q, want to mention XCLIENT", res.reason)
+	}
+}
+
+// TestProbeXclientAdvertisedUpWithoutSending: with the capability
+// advertised the probe is UP — and sends no XCLIENT command, since a
+// probe has no client identity to forward.
+func TestProbeXclientAdvertisedUpWithoutSending(t *testing.T) {
+	srv := fakesmtp.Start(t, fakesmtp.Script{Caps: append(compliantCaps(), "XCLIENT ADDR")})
+
+	params := probeParams("ehlo")
+	params.Xclient = true
+	res := runProbe(context.Background(), testSrv(srv.Addr()), params, compliantCaps())
+	if !res.ok || res.incompatible {
+		t.Fatalf("ok=%v incompatible=%v (reason=%q), want ok=true incompatible=false",
+			res.ok, res.incompatible, res.reason)
+	}
+
+	sessions := srv.Sessions()
+	if len(sessions) == 0 {
+		t.Fatal("no sessions recorded")
+	}
+	if verbs := transcriptVerbs(sessions[0]); contains(verbs, "XCLIENT") {
+		t.Errorf("transcript verbs = %v, want no XCLIENT from a probe", verbs)
+	}
+}

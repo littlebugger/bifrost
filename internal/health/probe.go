@@ -205,6 +205,7 @@ func dialForHandshake(ctx context.Context, addr string, params config.CheckParam
 		AuthUsername:       params.AuthUsername,
 		AuthPassword:       params.AuthPassword,
 		AuthAllowCleartext: params.AuthAllowCleartext,
+		Xclient:            params.Xclient,
 		TLSMode:            params.TLS,
 		RequiredCaps:       requiredCaps,
 		Timeouts:           probeTimeouts(params.Timeout),
@@ -220,9 +221,10 @@ func dialForHandshake(ctx context.Context, addr string, params config.CheckParam
 }
 
 // handshakeFailure classifies a backend.Dial error into a probeResult:
-// AuthError is classified by permanence (5xx → incompatible, 4xx → failure);
-// IncompatibleError is a successful (op-wise) probe with the capability
-// verdict set; anything else is a plain probe failure.
+// AuthError and XclientError are classified by permanence (5xx →
+// incompatible, 4xx → failure); IncompatibleError is a successful
+// (op-wise) probe with the capability verdict set; anything else is a
+// plain probe failure.
 func handshakeFailure(err error) probeResult {
 	var aerr *backend.AuthError
 	if errors.As(err, &aerr) {
@@ -230,6 +232,13 @@ func handshakeFailure(err error) probeResult {
 			return probeResult{ok: true, incompatible: true, reason: "auth: " + err.Error()}
 		}
 		return probeResult{reason: "auth: " + err.Error()}
+	}
+	var xerr *backend.XclientError
+	if errors.As(err, &xerr) {
+		if xerr.Permanent() {
+			return probeResult{ok: true, incompatible: true, reason: "xclient: " + err.Error()}
+		}
+		return probeResult{reason: "xclient: " + err.Error()}
 	}
 	var incompat *backend.IncompatibleError
 	if errors.As(err, &incompat) {

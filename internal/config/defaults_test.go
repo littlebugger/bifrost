@@ -45,6 +45,9 @@ func TestBuiltinDefaults(t *testing.T) {
 	if cfg.Limits.GlobalMaxConn != 1024 {
 		t.Errorf("Limits.GlobalMaxConn = %d, want 1024", cfg.Limits.GlobalMaxConn)
 	}
+	if cfg.LogLevel != "" {
+		t.Errorf("LogLevel = %q, want \"\" (omitted means info)", cfg.LogLevel)
+	}
 	if cfg.Limits.MaxTransactions != 0 {
 		t.Errorf("Limits.MaxTransactions = %d, want 0 (unlimited)", cfg.Limits.MaxTransactions)
 	}

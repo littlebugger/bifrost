@@ -43,14 +43,16 @@ import (
 type Metrics struct {
 	Registry *prometheus.Registry
 
-	sessionsActive   *prometheus.GaugeVec
-	sessionsTotal    *prometheus.CounterVec
-	transactions     *prometheus.CounterVec
-	synthReplies     *prometheus.CounterVec
-	relayBytes       *prometheus.CounterVec
-	backendDials     *prometheus.CounterVec
-	backendConnReuse *prometheus.CounterVec
-	duplicateRisk    prometheus.Counter
+	sessionsActive     *prometheus.GaugeVec
+	sessionsTotal      *prometheus.CounterVec
+	transactions       *prometheus.CounterVec
+	synthReplies       *prometheus.CounterVec
+	relayBytes         *prometheus.CounterVec
+	backendDials       *prometheus.CounterVec
+	backendConnReuse   *prometheus.CounterVec
+	backendXclient     *prometheus.CounterVec
+	backendXclientAddr *prometheus.CounterVec
+	duplicateRisk      prometheus.Counter
 
 	dnsDiscovery        *prometheus.CounterVec
 	dnsDiscoveryChanges *prometheus.CounterVec
@@ -84,6 +86,12 @@ func New() *Metrics {
 		backendConnReuse: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "bifrost_backend_conn_reuse_total", Help: "Backend connection reuse events, by server and outcome.",
 		}, []string{"server", "outcome"}),
+		backendXclient: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "bifrost_backend_xclient_args_total", Help: "XCLIENT attributes forwarded to backends on accepted commands, by server and attribute name.",
+		}, []string{"server", "attr"}),
+		backendXclientAddr: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "bifrost_backend_xclient_addr_total", Help: "XCLIENT ADDR values forwarded on accepted commands, by client address. Opt-in per pool (xclient_addr_metric); cardinality grows with distinct client IPs.",
+		}, []string{"addr"}),
 		duplicateRisk: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "bifrost_duplicate_risk_total", Help: "Transactions where a backend died after the final dot but before a verdict (the duplicate-delivery window).",
 		}),
@@ -98,8 +106,9 @@ func New() *Metrics {
 		}, []string{"pool", "template"}),
 	}
 	reg.MustRegister(m.sessionsActive, m.sessionsTotal, m.transactions,
-		m.synthReplies, m.relayBytes, m.backendDials, m.backendConnReuse, m.duplicateRisk,
-		m.dnsDiscovery, m.dnsDiscoveryChanges, m.discoveredMembers)
+		m.synthReplies, m.relayBytes, m.backendDials, m.backendConnReuse, m.backendXclient,
+		m.backendXclientAddr, m.duplicateRisk, m.dnsDiscovery, m.dnsDiscoveryChanges,
+		m.discoveredMembers)
 	return m
 }
 
@@ -157,6 +166,20 @@ func (m *Metrics) DuplicateRisk() { m.duplicateRisk.Inc() }
 // BackendReuse implements proxy.Metrics.
 func (m *Metrics) BackendReuse(server string, outcome string) {
 	m.backendConnReuse.WithLabelValues(server, outcome).Inc()
+}
+
+// BackendXclient implements proxy.Metrics: one accepted XCLIENT
+// command's attribute names, one increment per attribute.
+func (m *Metrics) BackendXclient(server string, attrs []string) {
+	for _, attr := range attrs {
+		m.backendXclient.WithLabelValues(server, attr).Inc()
+	}
+}
+
+// BackendXclientAddr implements proxy.Metrics: one accepted XCLIENT
+// command that carried ADDR, labeled by the forwarded client address.
+func (m *Metrics) BackendXclientAddr(addr string) {
+	m.backendXclientAddr.WithLabelValues(addr).Inc()
 }
 
 // Discovery implements discover.Metrics: one server_dns resolution

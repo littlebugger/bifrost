@@ -57,9 +57,17 @@ type Txn struct {
 	// is the zero Addr when the connection has no IP peer.
 	ClientIP netip.Addr
 
+	// ClientPort is the client's source port, 0 when the connection has
+	// no IP peer. Only XCLIENT forwarding reads it.
+	ClientPort uint16
+
 	// Helo is the argument of the EHLO/HELO that opened the session,
 	// verbatim.
 	Helo string
+
+	// Esmtp reports that the session's greeting was EHLO rather than
+	// HELO — XCLIENT's PROTO attribute (ESMTP vs SMTP).
+	Esmtp bool
 
 	// Authn is the authcid the client authenticated as (RFC 4954, see
 	// auth.go), or "" if the session never authenticated. Set once, at
@@ -169,12 +177,14 @@ type Session struct {
 	br *bufio.Reader
 	bw *bufio.Writer
 
-	clientIP  netip.Addr
-	greeted   bool   // a valid EHLO/HELO has been accepted
-	helo      string // that greeting's argument, verbatim
-	tlsActive bool
-	mailSeen  bool      // a transaction has been attempted on this session
-	expiry    time.Time // session-lifetime deadline; zero = unlimited
+	clientIP   netip.Addr
+	clientPort uint16 // client's source port; 0 when the peer has no IP address
+	greeted    bool   // a valid EHLO/HELO has been accepted
+	helo       string // that greeting's argument, verbatim
+	esmtp      bool   // that greeting was EHLO, not HELO
+	tlsActive  bool
+	mailSeen   bool      // a transaction has been attempted on this session
+	expiry     time.Time // session-lifetime deadline; zero = unlimited
 
 	// AUTH (RFC 4954), client leg only. authed and authnID, once set,
 	// live for the rest of the connection (see reset). authFails counts
@@ -203,15 +213,16 @@ func NewSession(conn net.Conn, cfg *config.Config, lst *config.Listener, tlsCfg 
 	}
 	ip, _ := netip.ParseAddrPort(conn.RemoteAddr().String())
 	return &Session{
-		conn:     conn,
-		cfg:      cfg,
-		lst:      lst,
-		tlsCfg:   tlsCfg,
-		h:        h,
-		lg:       lg,
-		br:       bufio.NewReaderSize(conn, maxCommandLine),
-		bw:       bufio.NewWriter(conn),
-		clientIP: ip.Addr().Unmap(),
+		conn:       conn,
+		cfg:        cfg,
+		lst:        lst,
+		tlsCfg:     tlsCfg,
+		h:          h,
+		lg:         lg,
+		br:         bufio.NewReaderSize(conn, maxCommandLine),
+		bw:         bufio.NewWriter(conn),
+		clientIP:   ip.Addr().Unmap(),
+		clientPort: ip.Port(),
 	}
 }
 
@@ -317,7 +328,7 @@ func (s *Session) dispatch(ctx context.Context, raw []byte) (stop bool, err erro
 		if len(args) == 0 {
 			return false, s.write(RplEhloSyntax)
 		}
-		s.greeted, s.helo = true, string(args)
+		s.greeted, s.helo, s.esmtp = true, string(args), verb == "EHLO"
 		if verb == "HELO" {
 			return false, s.write(RplHelo(s.hostname()))
 		}
@@ -371,16 +382,18 @@ func (s *Session) mail(ctx context.Context, raw []byte) (stop bool, err error) {
 
 	s.mailSeen = true
 	tx := &Txn{
-		ClientIP:  s.clientIP,
-		Helo:      s.helo,
-		Authn:     s.authnID,
-		PipelineQ: q,
-		Expiry:    s.expiry,
-		R:         s.br,
-		W:         s.bw,
-		conn:      s.conn,
-		affinity:  &s.affinity,
-		lst:       s.lst,
+		ClientIP:   s.clientIP,
+		ClientPort: s.clientPort,
+		Helo:       s.helo,
+		Esmtp:      s.esmtp,
+		Authn:      s.authnID,
+		PipelineQ:  q,
+		Expiry:     s.expiry,
+		R:          s.br,
+		W:          s.bw,
+		conn:       s.conn,
+		affinity:   &s.affinity,
+		lst:        s.lst,
 	}
 	s.h.HandleTransaction(ctx, tx)
 	// The handler is expected to flush its own replies; flushing again
@@ -578,7 +591,7 @@ func (s *Session) handleReadError(err error) (stop bool, _ error) {
 // on-link observer the moment AUTH ran, so re-arming TLS after the fact
 // protects nothing STARTTLS's state-discard was meant to protect.
 func (s *Session) reset() {
-	s.greeted, s.helo, s.mailSeen = false, "", false
+	s.greeted, s.helo, s.esmtp, s.mailSeen = false, "", false, false
 }
 
 // hostname is the name Bifrost answers with in the banner and EHLO

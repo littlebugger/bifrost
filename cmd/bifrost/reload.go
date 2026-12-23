@@ -79,6 +79,10 @@ func (a *app) applyReload() (diff string, discardedWeights, restartRequired, err
 		a.holder.Swap(newCfg)
 	}
 
+	if a.logLevel != nil {
+		a.logLevel.Set(slogLevel(newCfg.LogLevel))
+	}
+
 	// A listener a reload adds needs its sessions_active/_total series
 	// materialized exactly like one newApp.listen already registered at
 	// startup — otherwise it would scrape as missing until its own first

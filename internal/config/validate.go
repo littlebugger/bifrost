@@ -44,7 +44,19 @@ func (c *Config) Validate() hcl.Diagnostics {
 	diags = append(diags, c.validateAdmin()...)
 	diags = append(diags, c.validateTimeouts()...)
 	diags = append(diags, c.validateLimits()...)
+	diags = append(diags, c.validateLogLevel()...)
 	return diags
+}
+
+// validateLogLevel rejects an unknown log_level. "" (omitted) means the
+// default, "info"; the value was already lowercased at load.
+func (c *Config) validateLogLevel() hcl.Diagnostics {
+	if c.LogLevel == "" || validEnum(c.LogLevel, "debug", "info", "warn", "error") {
+		return nil
+	}
+	return hcl.Diagnostics{errDiag(fallbackRange(c.logLevelRange, c.fileRange),
+		"Invalid log_level",
+		fmt.Sprintf("log_level %q must be one of debug, info, warn, error.", c.LogLevel))}
 }
 
 // validateLimits rejects negative capacity limits. Zero is meaningful for
@@ -92,6 +104,21 @@ func negativeReuseEnvelopes(value int, rng hcl.Range) hcl.Diagnostics {
 	}
 	return hcl.Diagnostics{errDiag(rng, "reuse_envelopes out of range",
 		fmt.Sprintf("reuse_envelopes %d must be >= 0.", value))}
+}
+
+// xclientAddrMetricNeedsXclient rejects xclient_addr_metric on a pool
+// that never sends XCLIENT: the counter would sit silently inert, which
+// reads as "metric broken" to the operator who enabled it.
+func xclientAddrMetricNeedsXclient(p Pool) hcl.Diagnostics {
+	if !p.XclientAddrMetric || p.Xclient {
+		return nil
+	}
+	rng := p.xclientAddrMetricRng
+	if rng == (hcl.Range{}) {
+		rng = p.rng
+	}
+	return hcl.Diagnostics{errDiag(rng, "xclient_addr_metric requires xclient",
+		fmt.Sprintf("pool %q sets xclient_addr_metric but not xclient = true; nothing would ever be counted.", p.Name))}
 }
 
 func errDiag(rng hcl.Range, summary, detail string) *hcl.Diagnostic {
@@ -427,6 +454,7 @@ func (c *Config) validatePools() hcl.Diagnostics {
 		diags = append(diags, validatePoolAuth(p)...)
 		diags = append(diags, negativeMaxTxn(p.MaxTransactions, p.maxTxnRange, "pool")...)
 		diags = append(diags, negativeReuseEnvelopes(p.ReuseEnvelopes, p.reuseEnvelopesRange)...)
+		diags = append(diags, xclientAddrMetricNeedsXclient(p)...)
 
 		seenServer := map[string]bool{}
 		for _, s := range p.Servers {

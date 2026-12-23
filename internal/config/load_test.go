@@ -440,3 +440,46 @@ func TestLoadMissingRequired(t *testing.T) {
 		t.Fatalf("diags = %v, want one mentioning %q", diags, "address")
 	}
 }
+
+// TestLoadLogLevel pins the one transformation Load applies to the
+// attribute: lowercasing, so "DEBUG" in the file and "debug" in code
+// compare equal everywhere downstream.
+func TestLoadLogLevel(t *testing.T) {
+	cfg := mustLoad(t, "testdata/log-level.hcl")
+	if cfg.LogLevel != "debug" {
+		t.Errorf("LogLevel = %q, want %q (lowercased)", cfg.LogLevel, "debug")
+	}
+}
+
+// TestLoadXclient proves the pool xclient knob decodes and is copied
+// into every CheckParams shape the pool owns (pool default, static
+// server, server_dns template) — the same probe-side propagation the
+// auth credentials take — and that a pool without the knob stays off.
+func TestLoadXclient(t *testing.T) {
+	cfg := mustLoad(t, "testdata/xclient.hcl")
+
+	fronted := poolNamed(cfg.Pools, "fronted")
+	if fronted == nil || !fronted.Xclient {
+		t.Fatalf("pool fronted Xclient = %+v, want true", fronted)
+	}
+	if !fronted.XclientAddrMetric {
+		t.Errorf("pool fronted XclientAddrMetric = false, want true")
+	}
+	if !fronted.Check.Xclient {
+		t.Errorf("pool fronted Check.Xclient = false, want true")
+	}
+	if len(fronted.Servers) != 1 || !fronted.Servers[0].Check.Xclient {
+		t.Errorf("server s1 Check.Xclient = false, want true")
+	}
+	if len(fronted.DNSTemplates) != 1 || !fronted.DNSTemplates[0].Check.Xclient {
+		t.Errorf("server_dns mta Check.Xclient = false, want true")
+	}
+
+	plain := poolNamed(cfg.Pools, "plain")
+	if plain == nil || plain.Xclient || plain.Check.Xclient || plain.Servers[0].Check.Xclient {
+		t.Errorf("pool plain = %+v, want Xclient false everywhere (default)", plain)
+	}
+	if plain.XclientAddrMetric {
+		t.Errorf("pool plain XclientAddrMetric = true, want false (default)")
+	}
+}

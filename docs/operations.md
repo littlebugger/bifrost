@@ -620,6 +620,94 @@ authenticates for real, so a rotated or mistyped backend password
 surfaces in `/servers` within one probe interval — the same guarantee
 capability drift already gets.
 
+## Source transparency (XCLIENT)
+
+By default a backend sees every connection as coming from bifrost
+itself. Setting `xclient = true` on a pool makes each backend leg
+announce the *original* client — IP address, source port, HELO name,
+protocol (ESMTP vs SMTP) and, when the client authenticated to bifrost,
+its login — with one `XCLIENT` command, placed after the handshake
+(and any STARTTLS) and strictly before `MAIL`:
+`TestXclientForwardsClientIdentity` (`test/integration/xclient_test.go`)
+pins the wire line and its position. Connection metadata only, never
+credentials; the client's transaction is unchanged.
+
+```hcl
+pool "fronted" {
+  balance = "roundrobin"
+  xclient = true
+
+  server "mta1" { address = "192.0.2.11:25" }
+}
+```
+
+What actually gets sent, and when:
+
+- **Configured means required.** Every backend in the pool must
+  advertise `XCLIENT` in its EHLO reply, or its dials fail and probes
+  report **incompatible** in `GET /servers` — the same policy a pool
+  `auth` block applies to `AUTH PLAIN`:
+  `TestXclientMissingCapIncompatible` (`internal/backend/xclient_test.go`),
+  `TestProbeXclientMissingIncompatible` (`internal/health/probe_test.go`).
+  Most servers gate the advertisement on the connecting IP (e.g.
+  Postfix's `smtpd_authorized_xclient_hosts`), so the backend must be
+  configured to trust bifrost's address first.
+- **Only advertised attributes are sent.** The command carries the
+  intersection of what bifrost knows and what the backend's `XCLIENT`
+  capability line lists; values are xtext-encoded, IPv6 addresses take
+  the `IPV6:` prefix, and `NAME` is always `[UNAVAILABLE]` (bifrost
+  does not resolve client PTR records): `TestBuildXclient`,
+  `TestXtextEncoding`.
+- **The second EHLO governs.** An accepted `XCLIENT` answers with a
+  fresh `220` greeting and resets the backend session, so bifrost
+  re-EHLOs and *replaces* its view of the backend's capabilities with
+  the new reply — the backend may apply the forwarded identity's own
+  policy to it. The capability-superset check runs against that second
+  set: `TestXclientModeDoubleEhlo`. For the same reason `XCLIENT` runs
+  before the pool's backend-leg `AUTH` (the reset would discard it):
+  `TestXclientBeforeAuth`.
+- **Rejections follow the AUTH taxonomy.** A `5xx` answer to `XCLIENT`
+  marks the server **incompatible**; a `4xx` is a plain probe failure
+  (`DOWN`): `TestXclientRejectedTaxonomy`.
+- **Probes verify, but never send.** A health probe has no client to
+  speak for, so it checks the capability is advertised and stops there:
+  `TestProbeXclientAdvertisedUpWithoutSending`,
+  `TestXclientCapCheckOnlyWithoutIdentity`.
+
+**Observability.** `bifrost_backend_xclient_args_total{server, attr}`
+counts, per backend, each attribute name carried on an accepted
+`XCLIENT` — one increment per attribute per command, so you can see
+which parts of the identity each backend actually receives (a `helo`
+series that lags `addr` means oversized HELO names are being dropped;
+`login` only moves for authenticated clients). Attribute *names* only;
+values never reach the metrics path: `TestBackendXclientArgs`
+(`internal/metrics/metrics_test.go`), with the wire-to-counter match
+pinned by `TestXclientForwardsClientIdentity`.
+
+One deliberate exception exists, off by default:
+`xclient_addr_metric = true` on the pool additionally feeds
+`bifrost_backend_xclient_addr_total{addr}` — one increment per
+accepted command that carried ADDR, labeled by the forwarded client
+IP itself (`TestBackendXclientAddr`). Every distinct client address
+becomes a permanent Prometheus series, so this is for deployments
+with a small, bounded client set (an internal relay fronting a known
+fleet), not an open listener; `port` and `helo` values stay out of
+the metrics path unconditionally. Setting the knob without
+`xclient = true` is a config error, since it could never count
+anything (`TestValidate`, `bad-xclient-addr-metric.hcl`).
+
+Identity *values* do have one sanctioned sink: at `log_level =
+"debug"` (see "Log level" below) each accepted command is logged
+verbatim — message `"xclient forwarded"`, with the backend name and
+the exact wire line (`TestXclientForwardsClientIdentity` asserts the
+record). Logs, unlike metrics labels, tolerate unbounded values.
+
+Bifrost never *accepts* `XCLIENT` from its own clients (the command
+gets the standard unrecognized-command reply), and the PROXY protocol
+is not implemented. The knob is reload-live, like the rest of the
+pool's dial options: the next transaction after a `POST /reload` uses
+the new value.
+
 ## Multiple listeners
 
 Working example: `examples/multi-listener.hcl`.
@@ -1014,6 +1102,8 @@ registry `admin.New` serves:
 | `bifrost_relay_bytes_total` | counter | `direction` (`to_backend`/`to_client`) | verbatim bytes relayed, by direction |
 | `bifrost_backend_dials_total` | counter | `server`, `result` (`ok`/`fail`) | backend dial attempts |
 | `bifrost_backend_conn_reuse_total` | counter | `server`, `outcome` (`reused`/`capped`) | session-affine backend connection reuse decisions — see "Backend connection reuse" above |
+| `bifrost_backend_xclient_args_total` | counter | `server`, `attr` (`name`/`addr`/`port`/`proto`/`helo`/`login`) | XCLIENT attributes forwarded on accepted commands, one increment per attribute — see "Source transparency (XCLIENT)" above |
+| `bifrost_backend_xclient_addr_total` | counter | `addr` (a client IP) | **opt-in** (pool `xclient_addr_metric`): accepted XCLIENT commands that carried ADDR, by forwarded client address. Series count grows with distinct client IPs — enable only where the client set is small and bounded |
 | `bifrost_probe_total` | counter | `server`, `level`, `result` (`ok`/`fail`/`incompatible`) | active health probes completed |
 | `bifrost_server_up` | gauge | `pool`, `server` | `1` if the active check currently reports it reachable |
 | `bifrost_server_eligible` | gauge | `pool`, `server` | `1` if up **and** ready/not-force-down **and** capability-compatible — a server can be `up=1` and deliberately not receiving traffic (`eligible=0`); that gap is the point of having both gauges |
@@ -1035,6 +1125,22 @@ end-to-end by `TestTransactionCountersMove`
 (`internal/metrics/metrics_integration_test.go`);
 `bifrost_synthesized_replies_total` by `TestSynthesizedReplyCounter` in
 the same file.
+
+## Log level
+
+`log_level = "debug" | "info" | "warn" | "error"` at the top level of
+the config file sets the process-wide log threshold; omitted means
+`info`, the value is case-insensitive, and anything else is a config
+error (`TestValidate`, `bad-log-level.hcl`). The knob is reload-live:
+`SIGHUP` or `POST /reload` retunes the running handler without a
+restart (`TestApplyReloadRetunesLogLevel`).
+
+`debug` adds per-event detail the info level deliberately omits —
+among it the verbatim `XCLIENT` command forwarded to a backend (see
+"Source transparency" above), reused-connection revalidation, and
+passive health observations. Debug records can carry client identity
+values (addresses, logins), so treat debug-level log storage with the
+same care as the transaction log below.
 
 ## Transaction log
 

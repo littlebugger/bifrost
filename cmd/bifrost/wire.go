@@ -56,6 +56,11 @@ type app struct {
 	smtpLns []namedListener
 	adminLn net.Listener // nil when the config has no admin block
 
+	// logLevel is serve's handler threshold, set after newApp so a
+	// reload can retune it live (applyReload); nil for an app a test
+	// builds directly, and reload then leaves the level alone.
+	logLevel *slog.LevelVar
+
 	// globalConns is global_maxconn's counter: ONE process-wide atomic
 	// shared by every listener's proxy.Serve call, below, because the
 	// cap it enforces is a process limit ("global_maxconn stays
