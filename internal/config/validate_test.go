@@ -78,6 +78,8 @@ func TestValidateDiagnostics(t *testing.T) {
 		{"pool auth password_file unreadable", "testdata/bad-pool-auth-file-unreadable.hcl", "pool auth password_file unreadable", hcl.DiagError, 0},
 		{"pool auth password_file is empty", "testdata/bad-pool-auth-file-empty.hcl", "pool auth password_file is empty", hcl.DiagError, 0},
 		{"negative reuse_envelopes", "testdata/bad-reuse-negative.hcl", "reuse_envelopes out of range", hcl.DiagError, 3},
+		{"xclient_addr_metric without xclient", "testdata/bad-xclient-addr-metric.hcl", "xclient_addr_metric requires xclient", hcl.DiagError, 10},
+		{"unknown log_level", "testdata/bad-log-level.hcl", "Invalid log_level", hcl.DiagError, 2},
 
 		{"server_dns address must be a hostname", "testdata/bad-dns-ip-literal.hcl", "server_dns address must be a hostname", hcl.DiagError, 5},
 		{"server_dns address must be a hostname (bracketed IPv6)", "testdata/bad-dns-ip-literal-v6.hcl", "server_dns address must be a hostname", hcl.DiagError, 6},

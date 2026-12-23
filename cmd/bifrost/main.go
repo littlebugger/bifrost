@@ -78,18 +78,35 @@ func run(args []string, stdout, stderr io.Writer) int {
 // SIGHUP reloads the config file in place; SIGTERM/SIGINT run the drain
 // sequence and exit 0.
 //
+// slogLevel maps Config.LogLevel to its slog threshold. "" and anything
+// unexpected (Validate already rejected those) mean the default, Info.
+func slogLevel(s string) slog.Level {
+	switch s {
+	case "debug":
+		return slog.LevelDebug
+	case "warn":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	}
+	return slog.LevelInfo
+}
+
 // Two contexts, not one: sessionCtx is cancelled when the drain starts (it
 // is what tells sessions the process is going away), rootCtx only once
 // the drain is over — the admin plane has to keep answering /healthz 503
 // for the whole lame-duck window, which a single context could not
 // express.
 func serve(cfgPath string, cfg *config.Config, stderr io.Writer) int {
-	lg := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	lvl := new(slog.LevelVar)
+	lvl.Set(slogLevel(cfg.LogLevel))
+	lg := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: lvl}))
 	a, err := newApp(cfgPath, cfg, lg)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "bifrost: %v\n", err)
 		return 1
 	}
+	a.logLevel = lvl
 	defer a.close()
 	if appHook != nil {
 		appHook(a)

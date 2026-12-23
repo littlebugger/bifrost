@@ -58,8 +58,8 @@ func waitForProbe(t *testing.T, c *health.Checker, pool, server string) {
 // TestMetricNamesStable is the golden-list contract test: a real
 // registry — the push-based Metrics and the pull-based ServerCollector
 // registered together on it, exactly the way internal/admin.New wires
-// them for a live /metrics scrape — Gather()s exactly the sixteen stable
-// names PROJECT.md's Produces block documents, no more, no fewer.
+// them for a live /metrics scrape — Gather()s exactly the eighteen
+// stable names PROJECT.md's Produces block documents, no more, no fewer.
 //
 // Registering ServerCollector here (rather than only checking its
 // Describe() output in isolation, as an earlier version of this test
@@ -76,6 +76,8 @@ func TestMetricNamesStable(t *testing.T) {
 	m.relayBytes.WithLabelValues("to_client")
 	m.backendDials.WithLabelValues("s", "ok")
 	m.backendConnReuse.WithLabelValues("s", "reused")
+	m.backendXclient.WithLabelValues("s", "addr")
+	m.backendXclientAddr.WithLabelValues("192.0.2.9")
 	m.dnsDiscovery.WithLabelValues("p/t", "ok")
 	m.dnsDiscoveryChanges.WithLabelValues("p/t")
 	m.discoveredMembers.WithLabelValues("p", "t")
@@ -112,6 +114,8 @@ func TestMetricNamesStable(t *testing.T) {
 		"bifrost_relay_bytes_total",
 		"bifrost_backend_dials_total",
 		"bifrost_backend_conn_reuse_total",
+		"bifrost_backend_xclient_args_total",
+		"bifrost_backend_xclient_addr_total",
 		"bifrost_probe_total",
 		"bifrost_server_up",
 		"bifrost_server_eligible",
@@ -204,6 +208,59 @@ func TestBackendReuse(t *testing.T) {
 	}
 	if got := CounterValue(mfs, "bifrost_backend_conn_reuse_total", map[string]string{"server": "s1", "outcome": "capped"}); got != 1 {
 		t.Errorf("BackendReuse s1 capped: got %v, want 1", got)
+	}
+}
+
+// TestBackendXclientArgs verifies one BackendXclient call increments one
+// series per attribute carried, keyed by server and attribute name.
+func TestBackendXclientArgs(t *testing.T) {
+	m := New()
+	m.BackendXclient("s1", []string{"addr", "port", "proto"})
+	m.BackendXclient("s1", []string{"addr"})
+	m.BackendXclient("s2", nil)
+
+	mfs, err := m.Registry.Gather()
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+
+	for attr, want := range map[string]float64{"addr": 2, "port": 1, "proto": 1} {
+		if got := CounterValue(mfs, "bifrost_backend_xclient_args_total", map[string]string{"server": "s1", "attr": attr}); got != want {
+			t.Errorf("s1 %s: got %v, want %v", attr, got, want)
+		}
+	}
+	for _, mf := range mfs {
+		if mf.GetName() != "bifrost_backend_xclient_args_total" {
+			continue
+		}
+		for _, series := range mf.GetMetric() {
+			for _, lp := range series.GetLabel() {
+				if lp.GetName() == "server" && lp.GetValue() == "s2" {
+					t.Errorf("found an s2 series; a nil attrs call must create none")
+				}
+			}
+		}
+	}
+}
+
+// TestBackendXclientAddr verifies the opt-in per-client-address counter
+// keys by the forwarded address alone.
+func TestBackendXclientAddr(t *testing.T) {
+	m := New()
+	m.BackendXclientAddr("192.0.2.9")
+	m.BackendXclientAddr("192.0.2.9")
+	m.BackendXclientAddr("2001:db8::9")
+
+	mfs, err := m.Registry.Gather()
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+
+	if got := CounterValue(mfs, "bifrost_backend_xclient_addr_total", map[string]string{"addr": "192.0.2.9"}); got != 2 {
+		t.Errorf("addr 192.0.2.9: got %v, want 2", got)
+	}
+	if got := CounterValue(mfs, "bifrost_backend_xclient_addr_total", map[string]string{"addr": "2001:db8::9"}); got != 1 {
+		t.Errorf("addr 2001:db8::9: got %v, want 1", got)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"slices"
 
 	"github.com/littlebugger/bifrost/internal/backend"
 	"github.com/littlebugger/bifrost/internal/config"
@@ -95,6 +96,17 @@ func (t *txn) attachAndRelay(ctx context.Context, lines [][]byte) {
 					break
 				}
 				continue
+			}
+			if attrs := c.XclientAttrs(); len(attrs) > 0 {
+				t.r.metrics.BackendXclient(srv.Name, attrs)
+				if pool.XclientAddrMetric && slices.Contains(attrs, "addr") {
+					t.r.metrics.BackendXclientAddr(t.tx.ClientIP.String())
+				}
+				// Identity values deliberately go to the log, not to
+				// metrics labels: debug level, since it is one line per
+				// dial with client-controlled text in it.
+				t.r.lg.Debug("xclient forwarded", "server", srv.Name,
+					"command", c.XclientCommand())
 			}
 
 			release := t.r.lease(srv)
@@ -306,6 +318,14 @@ func (t *txn) dialOpts(pool *config.Pool) backend.Opts {
 	if pool.Auth != nil {
 		opts.AuthUsername, opts.AuthPassword = pool.Auth.Username, pool.Auth.Password
 		opts.AuthAllowCleartext = pool.Auth.AllowCleartext
+	}
+	if pool.Xclient {
+		opts.Xclient = true
+		opts.XclientAddr = t.tx.ClientIP
+		opts.XclientPort = t.tx.ClientPort
+		opts.XclientEsmtp = t.tx.Esmtp
+		opts.XclientHelo = t.tx.Helo
+		opts.XclientLogin = t.tx.Authn
 	}
 	if pool.BackendTLSServerName != "" || pool.CAPool != nil {
 		// The pool's backend_tls_ca, parsed once per config load

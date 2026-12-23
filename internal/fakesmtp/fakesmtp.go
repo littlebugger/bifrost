@@ -59,6 +59,13 @@ type Script struct {
 	OnEHLO                                                []Step
 	OnMAIL, OnRCPT, OnDATA, OnEOD, OnRSET, OnQUIT, OnAUTH []Step
 
+	// OnXCLIENT scripts replies to the XCLIENT command (advertise the
+	// extension by putting an "XCLIENT NAME ADDR ..." line in Caps). The
+	// default reply is a fresh 220 greeting, mirroring the extension's
+	// reset-to-greeting semantics; the fake keeps no session state to
+	// reset, so the reply is the whole behavior.
+	OnXCLIENT []Step
+
 	// MidBody runs in the *middle* of a DATA body, once MidBodyLines body
 	// lines have been read (default: after the first line): the steps are
 	// executed in order, so a script can send an early final reply and
@@ -291,6 +298,11 @@ func (srv *Server) handleConn(conn net.Conn, script Script, sess *sessionState) 
 		case "AUTH":
 			step := nextStep(script.OnAUTH, &cur.auth)
 			if !writeStep(srv, conn, step, "235 2.7.0 OK") {
+				return
+			}
+		case "XCLIENT":
+			step := nextStep(script.OnXCLIENT, &cur.xclient)
+			if !writeStep(srv, conn, step, "220 fakesmtp ESMTP ready") {
 				return
 			}
 		case "MAIL":

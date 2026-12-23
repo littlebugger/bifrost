@@ -49,6 +49,20 @@ type Metrics interface {
 	// of "reused" (connection was reused) or "capped" (reuse limit reached)
 	// (bifrost_backend_conn_reuse_total).
 	BackendReuse(server string, outcome string)
+
+	// BackendXclient reports one XCLIENT command a backend accepted at
+	// dial time: attrs are the lowercase attribute names it carried, in
+	// wire order (bifrost_backend_xclient_args_total, one increment per
+	// attribute). Names only — attribute values never reach the metrics
+	// path through this method.
+	BackendXclient(server string, attrs []string)
+
+	// BackendXclientAddr reports one accepted XCLIENT command that
+	// carried ADDR, labeled by the forwarded client address — the one
+	// deliberate exception to the names-only rule, called only for a
+	// pool that opted in with xclient_addr_metric
+	// (bifrost_backend_xclient_addr_total).
+	BackendXclientAddr(addr string)
 }
 
 // Byte-relay direction labels (bifrost_relay_bytes_total{direction}).
@@ -69,6 +83,8 @@ func (noMetrics) SynthesizedReply(string)                    {}
 func (noMetrics) RelayBytes(string, int)                     {}
 func (noMetrics) DuplicateRisk()                             {}
 func (noMetrics) BackendReuse(string, string)                {}
+func (noMetrics) BackendXclient(string, []string)            {}
+func (noMetrics) BackendXclientAddr(string)                  {}
 
 // firstMetrics returns overrides[0], or noMetrics{} if empty — the
 // optional-trailing-argument shape NewRelay/Serve use so every pre-

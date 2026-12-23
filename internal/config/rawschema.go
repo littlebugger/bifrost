@@ -27,6 +27,9 @@ type rawFile struct {
 	Routing   rawRouting `hcl:"routing,block"`
 	Admin     *rawAdmin  `hcl:"admin,block"`
 	Limits    *rawLimits `hcl:"limits,block"`
+
+	LogLevel      string    `hcl:"log_level,optional"`
+	LogLevelRange hcl.Range `hcl:"log_level,attr_range"`
 }
 
 // rawTimeouts carries an attr_range companion per field (not just the
@@ -184,20 +187,23 @@ type rawPool struct {
 	Name  string    `hcl:",label"`
 	Range hcl.Range `hcl:",def_range"`
 
-	Balance              string         `hcl:"balance"`
-	BackendTLS           string         `hcl:"backend_tls,optional"`
-	BackendTLSServerName string         `hcl:"backend_tls_server_name,optional"`
-	BackendTLSCA         string         `hcl:"backend_tls_ca,optional"`
-	BackendTLSCARange    hcl.Range      `hcl:"backend_tls_ca,attr_range"`
-	EhloName             string         `hcl:"ehlo_name,optional"`
-	MaxTransactions      *int           `hcl:"max_transactions"`
-	MaxTransactionsRange hcl.Range      `hcl:"max_transactions,attr_range"`
-	ReuseEnvelopes       *int           `hcl:"reuse_envelopes,optional"`
-	ReuseEnvelopesRange  hcl.Range      `hcl:"reuse_envelopes,attr_range"`
-	Check                *rawCheck      `hcl:"check,block"`
-	Servers              []rawServer    `hcl:"server,block"`
-	DNSTemplates         []rawServerDNS `hcl:"server_dns,block"`
-	Auth                 *rawPoolAuth   `hcl:"auth,block"`
+	Balance                string         `hcl:"balance"`
+	BackendTLS             string         `hcl:"backend_tls,optional"`
+	BackendTLSServerName   string         `hcl:"backend_tls_server_name,optional"`
+	BackendTLSCA           string         `hcl:"backend_tls_ca,optional"`
+	BackendTLSCARange      hcl.Range      `hcl:"backend_tls_ca,attr_range"`
+	EhloName               string         `hcl:"ehlo_name,optional"`
+	MaxTransactions        *int           `hcl:"max_transactions"`
+	MaxTransactionsRange   hcl.Range      `hcl:"max_transactions,attr_range"`
+	ReuseEnvelopes         *int           `hcl:"reuse_envelopes,optional"`
+	ReuseEnvelopesRange    hcl.Range      `hcl:"reuse_envelopes,attr_range"`
+	Xclient                bool           `hcl:"xclient,optional"`
+	XclientAddrMetric      bool           `hcl:"xclient_addr_metric,optional"`
+	XclientAddrMetricRange hcl.Range      `hcl:"xclient_addr_metric,attr_range"`
+	Check                  *rawCheck      `hcl:"check,block"`
+	Servers                []rawServer    `hcl:"server,block"`
+	DNSTemplates           []rawServerDNS `hcl:"server_dns,block"`
+	Auth                   *rawPoolAuth   `hcl:"auth,block"`
 }
 
 type rawRule struct {

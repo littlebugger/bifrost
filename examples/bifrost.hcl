@@ -4,6 +4,11 @@
 # internal/config's primary test fixture (see load_test.go). It exercises
 # every top-level block; see PROJECT.md for the full semantics.
 
+# Process log threshold: debug | info | warn | error (default info,
+# case-insensitive, reload-live). Debug logs carry client identity
+# values -- see docs/operations.md "Log level".
+# log_level = "info"
+
 defaults {
   # Traffic EHLO identity used when neither a pool nor its servers set
   # their own ehlo_name. Falls back further to the FIRST configured

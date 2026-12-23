@@ -6,7 +6,7 @@
 
 An SMTP-aware, cut-through load balancer. It sits between SMTP clients and a pool of destination SMTP servers, balances **each mail transaction independently** — even when a client sends thousands of messages over one long-lived connection — and relays server verdicts to the client **verbatim and immediately**, in both directions. Think *HAProxy's operability and configurability, applied at the SMTP-transaction layer instead of the TCP-connection layer*.
 
-Read `PROJECT.md` for the full spec.
+Read `PROJECT.md` for the full spec, and `docs/operations.md` for the operator guide — admin API, health checking, reload/drain runbooks, SMTP AUTH, XCLIENT, and metrics, each claim tied to the test that proves it.
 
 ## Install
 

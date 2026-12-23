@@ -22,6 +22,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"net/netip"
 	"sync/atomic"
 	"time"
 
@@ -69,6 +70,21 @@ type Opts struct {
 	// connection that was not TLS-upgraded. Default false; comes from the
 	// pool auth block's allow_cleartext knob.
 	AuthAllowCleartext bool
+
+	// Xclient, when true (the pool's xclient knob), requires the backend
+	// to advertise the XCLIENT extension — missing means
+	// IncompatibleError, the same configured-equals-required policy AUTH
+	// PLAIN follows — and, when a client identity is present
+	// (XclientAddr is valid), forwards it with one XCLIENT command. The
+	// health prober sets Xclient with no identity: it verifies the
+	// capability without sending the command, since a probe has no
+	// client to speak for.
+	Xclient      bool
+	XclientAddr  netip.Addr // original client IP; the zero Addr = nothing to forward
+	XclientPort  uint16     // original client port; 0 omits PORT
+	XclientEsmtp bool       // client greeted with EHLO (PROTO=ESMTP) rather than HELO
+	XclientHelo  string     // client's EHLO/HELO argument, verbatim
+	XclientLogin string     // client-leg authenticated identity; "" if unauthenticated
 }
 
 // Conn is one balancer->backend connection, past the handshake.
@@ -92,6 +108,12 @@ type Conn struct {
 
 	readClass  atomic.Int32 // Class consulted by Replies (SetReadDeadline)
 	writeClass atomic.Int32 // Class consulted by SendLine/Writer (SetWriteDeadline)
+
+	// xclientAttrs/xclientCmd are set once by xclient() on a fully
+	// successful exchange (see Conn.XclientAttrs/XclientCommand); zero
+	// on every other connection.
+	xclientAttrs []string
+	xclientCmd   string
 }
 
 // Caps returns the backend's parsed capability set from the most recent
@@ -150,6 +172,23 @@ func Dial(ctx context.Context, srv *config.Server, opts Opts) (*Conn, error) {
 	if err := c.handshake(ctx, rawConn, opts); err != nil {
 		_ = c.conn.Close()
 		return nil, err
+	}
+
+	// XCLIENT runs before the superset check because its re-EHLO replaces
+	// the capability set — the post-identity set is the one that governs
+	// the transaction — and before AUTH because the state reset XCLIENT
+	// triggers would discard a prior authentication.
+	if opts.Xclient {
+		if !c.caps.Has("XCLIENT") {
+			_ = c.conn.Close()
+			return nil, &IncompatibleError{Missing: []string{"XCLIENT"}}
+		}
+		if opts.XclientAddr.IsValid() {
+			if err := c.xclient(opts); err != nil {
+				_ = c.conn.Close()
+				return nil, err
+			}
+		}
 	}
 
 	if err := checkSuperset(c.caps, opts.RequiredCaps); err != nil {

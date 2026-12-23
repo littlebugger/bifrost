@@ -28,11 +28,18 @@ type Config struct {
 	Admin     *Admin // nil: no admin plane configured (logged warning, see Validate)
 	Limits    Limits
 
+	// LogLevel is the process log threshold: "debug" | "info" | "warn" |
+	// "error", lowercased at load; "" means the default, "info". Applied
+	// through a slog.LevelVar in cmd/bifrost, so a reload changes it live.
+	LogLevel string
+
 	// fileRange backs Validate's structural checks (e.g. "at least one
 	// listener block") that have no single resolved field to anchor to.
 	// Zero value (unset) for a Config built by hand rather than by Load;
 	// Validate degrades to an unanchored diagnostic in that case.
 	fileRange hcl.Range
+
+	logLevelRange hcl.Range // anchors the log_level enum rule; zero when omitted
 }
 
 // PrimaryListener returns the first configured listener. Multi-listener
@@ -175,6 +182,14 @@ type CheckParams struct {
 	// at the network layer.
 	AuthAllowCleartext bool
 
+	// Xclient mirrors Pool.Xclient (resolved by resolvePoolAuth's loop):
+	// the probe ladder applies the same configured-equals-required policy
+	// to the XCLIENT capability the traffic path does, so a backend that
+	// stops advertising it flips to the incompatible verdict instead of
+	// failing at first mail. Probes never send the command itself — they
+	// have no client identity to forward.
+	Xclient bool
+
 	rng hcl.Range
 	// fieldRanges anchors level/port/interval/down_interval/timeout/
 	// rise/fall at their own attribute, the way Timeouts.fieldRanges
@@ -281,6 +296,8 @@ type Pool struct {
 	EhloName             string // resolved: pool -> defaults.ehlo_name -> first listener's hostname (PrimaryListener; set defaults.ehlo_name explicitly with multiple listeners)
 	MaxTransactions      int    // pool-level default for servers' max_transactions
 	ReuseEnvelopes       int    // 0 or 1 (default): fresh conn per envelope; N>1: session-affine reuse, capped at N envelopes per backend conn
+	Xclient              bool   // forward the original client identity to backends via XCLIENT; requires every backend in the pool to advertise it
+	XclientAddrMetric    bool   // opt-in bifrost_backend_xclient_addr_total: per-client-IP counter whose cardinality grows with distinct clients; requires Xclient
 	Check                CheckParams
 	Servers              []Server
 	DNSTemplates         []ServerDNS // server_dns blocks: each expands at runtime into per-IP Server members (see internal/discovery)
@@ -296,8 +313,9 @@ type Pool struct {
 	rng     hcl.Range
 	caRange hcl.Range // anchors backend_tls_ca diagnostics at the attribute itself
 
-	maxTxnRange         hcl.Range // set only when this tier wrote max_transactions itself
-	reuseEnvelopesRange hcl.Range // set only when this tier wrote reuse_envelopes itself
+	maxTxnRange          hcl.Range // set only when this tier wrote max_transactions itself
+	reuseEnvelopesRange  hcl.Range // set only when this tier wrote reuse_envelopes itself
+	xclientAddrMetricRng hcl.Range // anchors the requires-xclient rule at the attribute; zero when omitted
 }
 
 // Server is one backend destination within a Pool.
